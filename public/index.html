@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MySQL → Supabase Migrator</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --surface: #111827;
+      --surface2: #1a2235;
+      --border: #1f2d45;
+      --accent: #00e5a0;
+      --accent2: #3b82f6;
+      --danger: #f43f5e;
+      --warning: #f59e0b;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --success: #00e5a0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: 
+        linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 24px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0,229,160,0.08);
+      border: 1px solid rgba(0,229,160,0.2);
+      color: var(--accent);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      margin-bottom: 16px;
+      letter-spacing: 0.1em;
+    }
+
+    .badge::before { content: '●'; animation: pulse 2s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    h1 {
+      font-size: clamp(28px, 5vw, 44px);
+      font-weight: 800;
+      line-height: 1.1;
+      margin-bottom: 12px;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 400;
+    }
+
+    /* Steps indicator */
+    .steps {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      margin-bottom: 40px;
+    }
+
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      transition: color 0.3s;
+    }
+
+    .step.active { color: var(--accent); }
+    .step.done { color: var(--success); }
+
+    .step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      transition: all 0.3s;
+    }
+
+    .step.done .step-num {
+      background: var(--success);
+      border-color: var(--success);
+      color: var(--bg);
+    }
+
+    .step-line {
+      width: 40px;
+      height: 2px;
+      background: var(--border);
+      margin: 0 8px;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 20px;
+      transition: border-color 0.3s;
+    }
+
+    .card:hover { border-color: rgba(0,229,160,0.2); }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .card-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .card-icon.mysql { background: rgba(0,114,195,0.15); }
+    .card-icon.supabase { background: rgba(0,229,160,0.1); }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .card-desc {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Form fields */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .form-grid .full { grid-column: 1 / -1; }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      letter-spacing: 0.05em;
+    }
+
+    .field input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,229,160,0.1);
+    }
+
+    .field input::placeholder { color: var(--muted); opacity: 0.6; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: none;
+      outline: none;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--bg);
+    }
+
+    .btn-primary:hover {
+      background: #00ffb3;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 20px rgba(0,229,160,0.3);
+    }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-outline:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    /* Status indicators */
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .status.ok { background: rgba(0,229,160,0.1); color: var(--success); }
+    .status.error { background: rgba(244,63,94,0.1); color: var(--danger); }
+    .status.pending { background: rgba(100,116,139,0.1); color: var(--muted); }
+
+    /* Tables selector */
+    .tables-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .table-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .table-item:hover { border-color: rgba(0,229,160,0.3); }
+    .table-item.selected {
+      border-color: var(--accent);
+      background: rgba(0,229,160,0.05);
+    }
+
+    .table-item input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .table-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 500;
+      flex: 1;
+    }
+
+    .table-meta {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: rgba(59,130,246,0.1);
+      color: var(--accent2);
+    }
+
+    .col-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 8px;
+    }
+
+    .col-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.04);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .col-tag.pk { color: var(--warning); background: rgba(245,158,11,0.08); }
+
+    /* Migration progress */
+    .progress-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .progress-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .progress-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .progress-table-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+    }
+
+    .progress-bar-wrap {
+      background: var(--border);
+      border-radius: 4px;
+      height: 6px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #00b4ff);
+      border-radius: 4px;
+      transition: width 0.3s ease;
+      width: 0%;
+    }
+
+    .progress-bar.done { background: var(--accent); }
+    .progress-bar.error { background: var(--danger); }
+
+    .progress-text {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+      margin-top: 4px;
+    }
+
+    /* Log terminal */
+    .terminal {
+      background: #060a12;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      max-height: 200px;
+      overflow-y: auto;
+      margin-top: 16px;
+    }
+
+    .log-line { padding: 2px 0; line-height: 1.6; }
+    .log-line.info { color: var(--muted); }
+    .log-line.success { color: var(--accent); }
+    .log-line.error { color: var(--danger); }
+    .log-line.warning { color: var(--warning); }
+
+    /* Result summary */
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .stat-value.green { color: var(--accent); }
+    .stat-value.red { color: var(--danger); }
+    .stat-value.yellow { color: var(--warning); }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Sections visibility */
+    .section { display: none; }
+    .section.active { display: block; }
+
+    /* Select all row */
+    .select-all-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding: 0 4px;
+    }
+
+    .select-all-row label {
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tables-count {
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent);
+    }
+
+    /* Divider */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 24px 0;
+    }
+
+    /* Alert */
+    .alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      margin-top: 16px;
+    }
+
+    .alert.info { background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.2); color: #93c5fd; }
+    .alert.success { background: rgba(0,229,160,0.08); border: 1px solid rgba(0,229,160,0.2); color: var(--accent); }
+    .alert.warning { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.2); color: var(--warning); }
+
+    /* Loader spinner */
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(0,229,160,0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .steps { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="badge">HERRAMIENTA DE MIGRACIÓN</div>
+    <h1>MySQL <span>→</span> Supabase</h1>
+    <p class="subtitle">Migra tu base de datos de XAMPP a Supabase en pocos pasos</p>
+  </header>
+
+  <!-- Steps indicator -->
+  <div class="steps">
+    <div class="step active" id="step1-indicator">
+      <div class="step-num">1</div>
+      <span>Conexión</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="step2-indicator">
+      <div class="step-num">2</div>
+      <span>SQL</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="step3-indicator">
+      <div class="step-num">3</div>
+      <span>Tablas</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="step4-indicator">
+      <div class="step-num">4</div>
+      <span>Migración</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="step5-indicator">
+      <div class="step-num">5</div>
+      <span>Resultado</span>
+    </div>
+  </div>
+
+  <!-- STEP 1: Connection config -->
+  <div class="section active" id="section-config">
+
+    <!-- MySQL card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon mysql">🐬</div>
+        <div>
+          <div class="card-title">Base de datos MySQL (XAMPP)</div>
+          <div class="card-desc">Datos de conexión local</div>
+        </div>
+        <div id="mysql-status" class="status pending" style="margin-left:auto">⬤ Sin verificar</div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>HOST</label>
+          <input type="text" id="mysql-host" value="localhost" placeholder="localhost">
+        </div>
+        <div class="field">
+          <label>PUERTO</label>
+          <input type="number" id="mysql-port" value="3306" placeholder="3306">
+        </div>
+        <div class="field">
+          <label>USUARIO</label>
+          <input type="text" id="mysql-user" value="root" placeholder="root">
+        </div>
+        <div class="field">
+          <label>CONTRASEÑA</label>
+          <input type="password" id="mysql-pass" placeholder="(vacío en XAMPP por defecto)">
+        </div>
+        <div class="field full">
+          <label>NOMBRE DE LA BASE DE DATOS</label>
+          <input type="text" id="mysql-db" placeholder="mi_base_de_datos">
+        </div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-outline" onclick="testMySQL()">
+          <span id="mysql-test-icon">🔌</span> Probar conexión
+        </button>
+      </div>
+    </div>
+
+    <!-- Supabase card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon supabase">⚡</div>
+        <div>
+          <div class="card-title">Proyecto Supabase</div>
+          <div class="card-desc">Credenciales del dashboard</div>
+        </div>
+        <div id="supabase-status" class="status pending" style="margin-left:auto">⬤ Sin verificar</div>
+      </div>
+      <div class="form-grid">
+        <div class="field full">
+          <label>PROJECT URL</label>
+          <input type="text" id="supa-url" placeholder="https://xxxxxxxxxxxx.supabase.co">
+        </div>
+        <div class="field full">
+          <label>SERVICE ROLE KEY (Settings → API)</label>
+          <input type="password" id="supa-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+        </div>
+      </div>
+      <div class="alert info">
+        💡 Encuentra estas credenciales en tu proyecto Supabase → <strong>Settings → API</strong>. Usa la <strong>service_role key</strong> (no la anon key) para poder insertar datos.
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-outline" onclick="testSupabase()">
+          <span id="supa-test-icon">🔌</span> Probar conexión
+        </button>
+      </div>
+    </div>
+
+    <div style="text-align:right">
+      <button class="btn btn-primary" id="btn-next-1" onclick="goToSql()" disabled>
+        Generar SQL para Supabase →
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 2: SQL Generator -->
+  <div class="section" id="section-sql">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon" style="background:rgba(59,130,246,0.12)">🛠️</div>
+        <div>
+          <div class="card-title">SQL para crear las tablas en Supabase</div>
+          <div class="card-desc">Copia este código y ejecútalo en el SQL Editor de tu proyecto Supabase</div>
+        </div>
+      </div>
+
+      <div class="alert info" style="margin-bottom:16px">
+        📋 <strong>¿Cómo usarlo?</strong> Abre Supabase → <strong>SQL Editor → New query</strong> → pega el código → clic en <strong>Run</strong>. ¡Listo, tus tablas quedarán creadas!
+      </div>
+
+      <!-- Per-table tabs -->
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px" id="sql-tabs"></div>
+
+      <!-- SQL code block -->
+      <div style="position:relative">
+        <textarea id="sql-output" readonly
+          style="width:100%; min-height:340px; background:#060a12; border:1px solid var(--border);
+                 border-radius:10px; padding:16px; color:#a5f3c8; font-family:'JetBrains Mono',monospace;
+                 font-size:12px; line-height:1.7; resize:vertical; outline:none; tab-size:2"></textarea>
+        <button class="btn btn-primary" onclick="copySql()"
+          style="position:absolute; top:12px; right:12px; padding:6px 14px; font-size:12px"
+          id="copy-btn">
+          📋 Copiar SQL
+        </button>
+      </div>
+
+      <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; align-items:center">
+        <a id="sql-download-btn" href="#" download="supabase_schema.sql"
+          class="btn btn-outline" style="text-decoration:none; font-size:13px">
+          ⬇️ Descargar .sql
+        </a>
+        <span style="font-size:12px; color:var(--muted); font-family:'JetBrains Mono',monospace" id="sql-tables-info"></span>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; margin-top:8px">
+      <button class="btn btn-outline" onclick="goBack(1)">← Volver</button>
+      <button class="btn btn-primary" onclick="goToTables()">
+        Ya ejecuté el SQL → Seleccionar tablas →
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 2: Table selection -->
+  <div class="section" id="section-tables">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon" style="background:rgba(0,229,160,0.1)">📋</div>
+        <div>
+          <div class="card-title">Selecciona las tablas a migrar</div>
+          <div class="card-desc">Las tablas deben existir previamente en Supabase con la misma estructura</div>
+        </div>
+      </div>
+
+      <div class="select-all-row">
+        <label>
+          <input type="checkbox" id="select-all" onchange="toggleSelectAll(this)">
+          Seleccionar todas
+        </label>
+        <span class="tables-count" id="selected-count">0 seleccionadas</span>
+      </div>
+
+      <div class="tables-grid" id="tables-list">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="alert warning" style="margin-top:16px">
+        ⚠️ <strong>Importante:</strong> Asegúrate de haber ejecutado el SQL del paso anterior en Supabase antes de continuar. Las tablas deben existir para que la migración funcione.
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; margin-top:8px">
+      <button class="btn btn-outline" onclick="goBack(2)">← Volver al SQL</button>
+      <button class="btn btn-primary" id="btn-next-2" onclick="goToMigrate()" disabled>
+        Iniciar migración →
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 3: Migration progress -->
+  <div class="section" id="section-migrate">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon" style="background:rgba(0,229,160,0.1)">🚀</div>
+        <div>
+          <div class="card-title">Migración en progreso</div>
+          <div class="card-desc" id="migrate-desc">Preparando...</div>
+        </div>
+      </div>
+
+      <div class="progress-list" id="progress-list">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="terminal" id="terminal">
+        <div class="log-line info">▶ Iniciando migración...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 4: Results -->
+  <div class="section" id="section-result">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon" style="background:rgba(0,229,160,0.1)">✅</div>
+        <div>
+          <div class="card-title">Migración completada</div>
+          <div class="card-desc" id="result-subtitle"></div>
+        </div>
+      </div>
+
+      <div class="result-grid" id="result-stats"></div>
+
+      <div class="divider"></div>
+
+      <div class="progress-list" id="result-list"></div>
+    </div>
+
+    <div style="text-align:center; margin-top:16px">
+      <button class="btn btn-outline" onclick="resetApp()">↩ Nueva migración</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let mysqlOk = false;
+  let supabaseOk = false;
+  let allTables = [];
+  let selectedTables = new Set();
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  function getCredentials() {
+    return {
+      mysqlHost:     document.getElementById('mysql-host').value,
+      mysqlPort:     document.getElementById('mysql-port').value,
+      mysqlUser:     document.getElementById('mysql-user').value,
+      mysqlPassword: document.getElementById('mysql-pass').value,
+      mysqlDatabase: document.getElementById('mysql-db').value,
+      supabaseUrl:   document.getElementById('supa-url').value,
+      supabaseKey:   document.getElementById('supa-key').value,
+    };
+  }
+
+  function showSection(id) {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById('section-' + id).classList.add('active');
+    const stepMap = { config: 1, sql: 2, tables: 3, migrate: 4, result: 5 };
+    const step = stepMap[id];
+    for (let i = 1; i <= 5; i++) {
+      const el = document.getElementById('step' + i + '-indicator');
+      el.classList.remove('active', 'done');
+      if (i < step) el.classList.add('done');
+      if (i === step) el.classList.add('active');
+    }
+  }
+
+  function checkNextBtn() {
+    document.getElementById('btn-next-1').disabled = !(mysqlOk && supabaseOk);
+  }
+
+  function log(msg, type = 'info') {
+    const t = document.getElementById('terminal');
+    const line = document.createElement('div');
+    line.className = `log-line ${type}`;
+    const time = new Date().toLocaleTimeString('es', { hour12: false });
+    line.textContent = `[${time}] ${msg}`;
+    t.appendChild(line);
+    t.scrollTop = t.scrollHeight;
+  }
+
+  // ── Step 1: Test connections ───────────────────────────────────────────────
+  async function testMySQL() {
+    const icon = document.getElementById('mysql-test-icon');
+    const status = document.getElementById('mysql-status');
+    icon.innerHTML = '<span class="spinner"></span>';
+    try {
+      const res = await fetch('/api/test-mysql', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getCredentials())
+      });
+      const data = await res.json();
+      if (data.ok) {
+        status.className = 'status ok';
+        status.textContent = '⬤ Conectado';
+        icon.textContent = '✅';
+        mysqlOk = true;
+      } else throw new Error(data.error);
+    } catch (e) {
+      status.className = 'status error';
+      status.textContent = '⬤ Error';
+      icon.textContent = '❌';
+      mysqlOk = false;
+      alert('Error MySQL: ' + e.message);
+    }
+    checkNextBtn();
+  }
+
+  async function testSupabase() {
+    const icon = document.getElementById('supa-test-icon');
+    const status = document.getElementById('supabase-status');
+    icon.innerHTML = '<span class="spinner"></span>';
+    try {
+      const res = await fetch('/api/test-supabase', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getCredentials())
+      });
+      const data = await res.json();
+      if (data.ok) {
+        status.className = 'status ok';
+        status.textContent = '⬤ Conectado';
+        icon.textContent = '✅';
+        supabaseOk = true;
+      } else throw new Error(data.error);
+    } catch (e) {
+      status.className = 'status error';
+      status.textContent = '⬤ Error';
+      icon.textContent = '❌';
+      supabaseOk = false;
+      alert('Error Supabase: ' + e.message);
+    }
+    checkNextBtn();
+  }
+
+  // ── Step 2: Generate SQL ───────────────────────────────────────────────────
+  let generatedSqlFull = '';
+  let sqlPerTable = [];
+
+  async function goToSql() {
+    showSection('sql');
+    document.getElementById('sql-output').value = '-- Generando SQL, espera un momento...';
+    document.getElementById('sql-tabs').innerHTML = '';
+    document.getElementById('sql-tables-info').textContent = '';
+
+    try {
+      const res = await fetch('/api/generate-sql', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getCredentials())
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+
+      generatedSqlFull = data.sql;
+      sqlPerTable = data.tables;
+
+      // Show full SQL
+      document.getElementById('sql-output').value = generatedSqlFull;
+      document.getElementById('sql-tables-info').textContent =
+        `${sqlPerTable.length} tabla(s) detectada(s)`;
+
+      // Build download link
+      const blob = new Blob([generatedSqlFull], { type: 'text/plain' });
+      document.getElementById('sql-download-btn').href = URL.createObjectURL(blob);
+
+      // Build per-table filter tabs
+      const tabsEl = document.getElementById('sql-tabs');
+      const allBtn = document.createElement('button');
+      allBtn.className = 'btn btn-primary';
+      allBtn.style.cssText = 'padding:4px 12px;font-size:12px';
+      allBtn.textContent = 'Todas';
+      allBtn.onclick = () => {
+        document.getElementById('sql-output').value = generatedSqlFull;
+        tabsEl.querySelectorAll('button').forEach(b => b.classList.replace('btn-primary','btn-outline'));
+        allBtn.classList.replace('btn-outline','btn-primary');
+      };
+      tabsEl.appendChild(allBtn);
+
+      sqlPerTable.forEach(t => {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-outline';
+        btn.style.cssText = 'padding:4px 12px;font-size:12px;font-family:JetBrains Mono,monospace';
+        btn.textContent = t.table;
+        btn.onclick = () => {
+          document.getElementById('sql-output').value = t.sql;
+          tabsEl.querySelectorAll('button').forEach(b => b.classList.replace('btn-primary','btn-outline'));
+          btn.classList.replace('btn-outline','btn-primary');
+        };
+        tabsEl.appendChild(btn);
+      });
+
+    } catch(e) {
+      document.getElementById('sql-output').value = '-- Error generando SQL: ' + e.message;
+    }
+  }
+
+  function copySql() {
+    const ta = document.getElementById('sql-output');
+    navigator.clipboard.writeText(ta.value).then(() => {
+      const btn = document.getElementById('copy-btn');
+      btn.textContent = '✅ Copiado!';
+      setTimeout(() => btn.textContent = '📋 Copiar SQL', 2000);
+    });
+  }
+
+  // ── Step 3: Load & select tables ──────────────────────────────────────────
+  async function goToTables() {
+    const res = await fetch('/api/tables', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(getCredentials())
+    });
+    const data = await res.json();
+    if (data.error) return alert('Error: ' + data.error);
+
+    allTables = data.tables;
+    renderTables();
+    showSection('tables');
+  }
+
+  function renderTables() {
+    const list = document.getElementById('tables-list');
+    list.innerHTML = '';
+    allTables.forEach(table => {
+      const item = document.createElement('div');
+      item.className = 'table-item' + (selectedTables.has(table.name) ? ' selected' : '');
+      item.innerHTML = `
+        <input type="checkbox" ${selectedTables.has(table.name) ? 'checked' : ''}
+          onchange="toggleTable('${table.name}', this)">
+        <div style="flex:1">
+          <div class="table-name">${table.name}</div>
+          <div class="col-list">
+            ${table.columns.map(c => `
+              <span class="col-tag ${c.keyType === 'PRI' ? 'pk' : ''}">
+                ${c.keyType === 'PRI' ? '🔑 ' : ''}${c.name} <span style="opacity:.5">(${c.type})</span>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+        <div class="table-meta">
+          <span class="tag">~${table.rowCount} filas</span>
+        </div>
+      `;
+      list.appendChild(item);
+    });
+    updateSelectedCount();
+  }
+
+  function toggleTable(name, checkbox) {
+    if (checkbox.checked) {
+      selectedTables.add(name);
+      checkbox.closest('.table-item').classList.add('selected');
+    } else {
+      selectedTables.delete(name);
+      checkbox.closest('.table-item').classList.remove('selected');
+    }
+    updateSelectedCount();
+  }
+
+  function toggleSelectAll(checkbox) {
+    allTables.forEach(t => {
+      if (checkbox.checked) selectedTables.add(t.name);
+      else selectedTables.delete(t.name);
+    });
+    renderTables();
+    document.getElementById('select-all').checked = checkbox.checked;
+  }
+
+  function updateSelectedCount() {
+    const count = selectedTables.size;
+    document.getElementById('selected-count').textContent = `${count} seleccionada${count !== 1 ? 's' : ''}`;
+    document.getElementById('btn-next-2').disabled = count === 0;
+  }
+
+  // ── Step 3: Run migration ──────────────────────────────────────────────────
+  function goToMigrate() {
+    showSection('migrate');
+    const tables = [...selectedTables];
+
+    // Build progress items
+    const progressList = document.getElementById('progress-list');
+    progressList.innerHTML = '';
+    tables.forEach(name => {
+      const item = document.createElement('div');
+      item.className = 'progress-item';
+      item.id = 'prog-' + name;
+      item.innerHTML = `
+        <div class="progress-header">
+          <span class="progress-table-name">📋 ${name}</span>
+          <span class="status pending" id="prog-status-${name}">Esperando...</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar" id="prog-bar-${name}"></div>
+        </div>
+        <div class="progress-text" id="prog-text-${name}">—</div>
+      `;
+      progressList.appendChild(item);
+    });
+
+    // Start SSE migration
+    const body = { ...getCredentials(), tables };
+    document.getElementById('migrate-desc').textContent = `Migrando ${tables.length} tabla(s)...`;
+
+    fetch('/api/migrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(res => {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      function processChunk({ done, value }) {
+        if (done) return;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        lines.forEach(line => {
+          if (line.startsWith('data: ')) {
+            try {
+              const event = JSON.parse(line.slice(6));
+              handleMigrationEvent(event);
+            } catch(e) {}
+          }
+        });
+        reader.read().then(processChunk);
+      }
+      reader.read().then(processChunk);
+    });
+  }
+
+  function handleMigrationEvent(event) {
+    switch(event.type) {
+      case 'start':
+        log(`Iniciando migración de ${event.total} tabla(s)`, 'info');
+        break;
+      case 'table_start':
+        log(`[${event.index}/${event.total}] Procesando tabla: ${event.table}`, 'info');
+        document.getElementById(`prog-status-${event.table}`).textContent = '⏳ Leyendo...';
+        document.getElementById(`prog-status-${event.table}`).className = 'status pending';
+        break;
+      case 'table_read':
+        log(`  → ${event.count} filas leídas de MySQL`, 'info');
+        document.getElementById(`prog-text-${event.table}`).textContent = `${event.count} filas leídas`;
+        break;
+      case 'batch_done':
+        const pct = event.total > 0 ? Math.round((event.inserted / event.total) * 100) : 100;
+        document.getElementById(`prog-bar-${event.table}`).style.width = pct + '%';
+        document.getElementById(`prog-text-${event.table}`).textContent = `${event.inserted} / ${event.total} filas insertadas (${pct}%)`;
+        break;
+      case 'batch_error':
+        log(`  ⚠ Error en lote: ${event.error}`, 'warning');
+        break;
+      case 'table_done':
+        const bar = document.getElementById(`prog-bar-${event.table}`);
+        const st = document.getElementById(`prog-status-${event.table}`);
+        if (event.status === 'success') {
+          bar.style.width = '100%'; bar.className = 'progress-bar done';
+          st.textContent = '✅ Listo'; st.className = 'status ok';
+          log(`  ✓ ${event.table}: ${event.inserted} filas migradas`, 'success');
+        } else if (event.status === 'empty') {
+          bar.style.width = '100%'; bar.className = 'progress-bar done';
+          st.textContent = 'Vacía'; st.className = 'status pending';
+          log(`  ○ ${event.table}: tabla vacía`, 'info');
+        } else {
+          bar.style.width = '100%'; bar.className = 'progress-bar error';
+          st.textContent = '⚠ Parcial'; st.className = 'status error';
+          log(`  ⚠ ${event.table}: errores en algunos lotes`, 'warning');
+        }
+        break;
+      case 'table_error':
+        document.getElementById(`prog-bar-${event.table}`).className = 'progress-bar error';
+        document.getElementById(`prog-bar-${event.table}`).style.width = '100%';
+        document.getElementById(`prog-status-${event.table}`).textContent = '❌ Error';
+        document.getElementById(`prog-status-${event.table}`).className = 'status error';
+        log(`  ✗ ${event.table}: ${event.error}`, 'error');
+        break;
+      case 'complete':
+        log('', 'info');
+        log('✓ Migración completada.', 'success');
+        setTimeout(() => showResults(event.results), 800);
+        break;
+      case 'fatal_error':
+        log('✗ Error fatal: ' + event.error, 'error');
+        break;
+    }
+  }
+
+  // ── Step 4: Show results ───────────────────────────────────────────────────
+  function showResults(results) {
+    const success = results.filter(r => r.status === 'success' || r.status === 'empty').length;
+    const errors  = results.filter(r => r.status === 'error').length;
+    const partial = results.filter(r => r.status === 'partial').length;
+    const totalRows = results.reduce((acc, r) => acc + (r.inserted || 0), 0);
+
+    document.getElementById('result-subtitle').textContent =
+      errors === 0 ? '¡Todas las tablas se migraron correctamente!' : `${success} tablas OK, ${errors} con errores`;
+
+    document.getElementById('result-stats').innerHTML = `
+      <div class="stat-card">
+        <div class="stat-value green">${success}</div>
+        <div class="stat-label">Tablas exitosas</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value ${errors > 0 ? 'red' : 'green'}">${errors}</div>
+        <div class="stat-label">Con errores</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">${totalRows.toLocaleString()}</div>
+        <div class="stat-label">Filas migradas</div>
+      </div>
+    `;
+
+    const resList = document.getElementById('result-list');
+    resList.innerHTML = results.map(r => `
+      <div class="progress-item">
+        <div class="progress-header">
+          <span class="progress-table-name">📋 ${r.table}</span>
+          <span class="status ${r.status === 'success' || r.status === 'empty' ? 'ok' : 'error'}">
+            ${r.status === 'success' ? '✅ Exitoso' : r.status === 'empty' ? '○ Vacía' : r.status === 'partial' ? '⚠ Parcial' : '❌ Error'}
+          </span>
+        </div>
+        <div class="progress-text">
+          ${r.error ? '⚠ ' + r.error : r.lastError ? '⚠ Error: ' + r.lastError : r.inserted != null ? `${r.inserted} fila(s) insertadas` : '—'}
+        </div>
+      </div>
+    `).join('');
+
+    showSection('result');
+  }
+
+  // ── Navigation ─────────────────────────────────────────────────────────────
+  function goBack(step) {
+    const sections = ['config', 'sql', 'tables', 'migrate', 'result'];
+    showSection(sections[step - 1]);
+  }
+
+  function resetApp() {
+    selectedTables.clear();
+    mysqlOk = false; supabaseOk = false;
+    generatedSqlFull = ''; sqlPerTable = [];
+    document.getElementById('mysql-status').className = 'status pending';
+    document.getElementById('mysql-status').textContent = '⬤ Sin verificar';
+    document.getElementById('supabase-status').className = 'status pending';
+    document.getElementById('supabase-status').textContent = '⬤ Sin verificar';
+    document.getElementById('terminal').innerHTML = '<div class="log-line info">▶ Iniciando migración...</div>';
+    showSection('config');
+    checkNextBtn();
+  }
+</script>
+</body>
+</html>
